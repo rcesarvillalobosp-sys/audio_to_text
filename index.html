@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video a Texto</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70;
+    --border: #e3e1dc; --accent: #2f6df6; --accent-soft: #e8efff; --ok: #1f9d55; --err: #d93636;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --card: #1d1d20; --text: #eeeef0; --muted: #9a9aa2;
+      --border: #2e2e33; --accent: #6b9bff; --accent-soft: #1f2a44; --ok: #4cc97e; --err: #ff6b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  #drop { border: 2px dashed var(--border); border-radius: 12px; padding: 36px 16px; text-align: center;
+    cursor: pointer; transition: .15s; }
+  #drop:hover, #drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  #drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  #drop span { color: var(--muted); font-size: 14px; }
+  #fileInfo { margin-top: 12px; font-size: 14px; color: var(--muted); word-break: break-all; }
+  #preview { width: 100%; margin-top: 12px; border-radius: 10px; display: none; max-height: 320px; background: #000; }
+  audio#preview { background: transparent; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; }
+  label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; }
+  select { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font: inherit; }
+  button { font: inherit; border-radius: 9px; padding: 10px 16px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #go { margin-top: 16px; width: 100%; padding: 12px; font-size: 16px; }
+  #status { font-size: 14px; color: var(--muted); margin: 0 0 8px; min-height: 21px; }
+  #status.err { color: var(--err); }
+  #status.ok { color: var(--ok); }
+  .bar { height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  #statusCard { display: none; }
+  #result { display: none; }
+  .tabs { margin-bottom: 12px; }
+  .tabs button.active { background: var(--accent-soft); border-color: var(--accent); }
+  #text { width: 100%; min-height: 260px; resize: vertical; padding: 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; line-height: 1.6; }
+  #segs { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; display: none; }
+  .seg { display: flex; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .seg:last-child { border-bottom: 0; }
+  .seg:hover { background: var(--accent-soft); }
+  .seg time { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; padding-top: 2px; }
+  .actions { margin-top: 12px; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Video a Texto</h1>
+  <p class="sub">Sube un video o audio y obtén la transcripción. Todo se procesa en tu navegador: el archivo no se envía a ningún servidor.</p>
+
+  <section class="card">
+    <div id="drop" tabindex="0">
+      <strong>Arrastra aquí tu video o audio</strong>
+      <span>o haz clic para elegirlo · MP4, WEBM, MOV, MP3, WAV, M4A, OGG…</span>
+    </div>
+    <input id="file" type="file" accept="video/*,audio/*" hidden>
+    <div id="fileInfo"></div>
+    <video id="preview" controls></video>
+
+    <div class="opts">
+      <div>
+        <label for="lang">Idioma del audio</label>
+        <select id="lang">
+          <option value="spanish" selected>Español</option>
+          <option value="">Detectar automáticamente</option>
+          <option value="english">Inglés</option>
+          <option value="portuguese">Portugués</option>
+          <option value="french">Francés</option>
+          <option value="italian">Italiano</option>
+          <option value="german">Alemán</option>
+          <option value="japanese">Japonés</option>
+          <option value="chinese">Chino</option>
+        </select>
+      </div>
+      <div>
+        <label for="model">Calidad (modelo)</label>
+        <select id="model">
+          <option value="onnx-community/whisper-tiny">Rápida · tiny (~40 MB)</option>
+          <option value="onnx-community/whisper-base" selected>Equilibrada · base (~80 MB)</option>
+          <option value="onnx-community/whisper-small">Precisa · small (~250 MB)</option>
+          <option value="onnx-community/whisper-large-v3-turbo">Máxima · large-v3-turbo (~600 MB, requiere WebGPU)</option>
+        </select>
+      </div>
+      <div>
+        <label for="task">Tarea</label>
+        <select id="task">
+          <option value="transcribe" selected>Transcribir</option>
+          <option value="translate">Traducir al inglés</option>
+        </select>
+      </div>
+    </div>
+    <button id="go" class="primary" disabled>Transcribir</button>
+    <p class="note" id="gpuNote"></p>
+  </section>
+
+  <section class="card" id="statusCard">
+    <p id="status"></p>
+    <div class="bar"><div id="barFill"></div></div>
+  </section>
+
+  <section class="card" id="result">
+    <div class="row tabs">
+      <button id="tabText" class="active">Texto</button>
+      <button id="tabSegs">Con tiempos</button>
+    </div>
+    <textarea id="text" spellcheck="false"></textarea>
+    <div id="segs"></div>
+    <div class="row actions">
+      <button id="copy">Copiar texto</button>
+      <button id="dlTxt">Descargar .txt</button>
+      <button id="dlSrt">Descargar subtítulos .srt</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const drop = $("drop"), fileInput = $("file"), preview = $("preview");
+let currentFile = null, segments = [], worker = null, busy = false, startTime = 0;
+
+const hasWebGPU = !!navigator.gpu;
+$("gpuNote").textContent = hasWebGPU
+  ? "✓ WebGPU disponible: la transcripción usará la GPU (más rápido)."
+  : "WebGPU no disponible: se usará la CPU (funciona, pero más lento). Para más velocidad usa Chrome o Edge actualizados.";
+
+drop.onclick = () => fileInput.click();
+drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") fileInput.click(); };
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); };
+fileInput.onchange = () => fileInput.files[0] && setFile(fileInput.files[0]);
+
+function setFile(f) {
+  currentFile = f;
+  $("fileInfo").textContent = `${f.name} · ${(f.size / 1048576).toFixed(1)} MB`;
+  preview.src = URL.createObjectURL(f);
+  preview.style.display = "block";
+  preview.style.maxHeight = f.type.startsWith("audio") ? "54px" : "320px";
+  $("go").disabled = busy;
+}
+
+function setStatus(text, cls = "") {
+  $("statusCard").style.display = "block";
+  const s = $("status"); s.textContent = text; s.className = cls;
+}
+const setBar = (p) => $("barFill").style.width = `${Math.round(p * 100)}%`;
+
+async function decodeAudio(file) {
+  const buf = await file.arrayBuffer();
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  let decoded;
+  try { decoded = await ctx.decodeAudioData(buf); }
+  finally { ctx.close(); }
+  // mezcla a mono
+  if (decoded.numberOfChannels === 1) return decoded.getChannelData(0);
+  const out = new Float32Array(decoded.length);
+  for (let c = 0; c < decoded.numberOfChannels; c++) {
+    const d = decoded.getChannelData(c);
+    for (let i = 0; i < d.length; i++) out[i] += d[i] / decoded.numberOfChannels;
+  }
+  return out;
+}
+
+$("go").onclick = async () => {
+  if (!currentFile || busy) return;
+  busy = true; $("go").disabled = true;
+  segments = []; render();
+  $("result").style.display = "block";
+  setBar(0);
+  try {
+    setStatus("Extrayendo el audio del archivo…");
+    const audio = await decodeAudio(currentFile);
+    const mins = audio.length / 16000 / 60;
+    setStatus(`Audio listo (${mins.toFixed(1)} min). Preparando modelo…`);
+
+    if (!worker) {
+      worker = new Worker("worker.js", { type: "module" });
+      worker.onmessage = onWorker;
+      worker.onerror = (e) => fail(e.message || "Error en el worker");
+    }
+    startTime = performance.now();
+    worker.postMessage({
+      audio,
+      model: $("model").value,
+      language: $("lang").value,
+      task: $("task").value,
+      device: hasWebGPU ? "webgpu" : "wasm",
+    }, [audio.buffer]);
+  } catch (err) {
+    fail("No se pudo leer el audio de este archivo. Prueba con otro formato (MP4, MP3, WAV). " + (err.message || ""));
+  }
+};
+
+const downloads = {};
+function onWorker({ data }) {
+  switch (data.type) {
+    case "status": setStatus(data.text); break;
+    case "download": {
+      downloads[data.file] = { loaded: data.loaded || 0, total: data.total || 0 };
+      const all = Object.values(downloads);
+      const loaded = all.reduce((a, b) => a + b.loaded, 0), total = all.reduce((a, b) => a + b.total, 0);
+      setStatus(`Descargando modelo… ${(loaded / 1048576).toFixed(0)} / ${(total / 1048576).toFixed(0)} MB (solo la primera vez)`);
+      if (total) setBar(loaded / total);
+      break;
+    }
+    case "device": if (data.device === "wasm" && hasWebGPU) $("gpuNote").textContent = "Usando CPU (WebGPU falló al iniciar)."; break;
+    case "partial":
+      segments.push(...data.segments); render(); setBar(data.progress); break;
+    case "done": {
+      segments = data.segments; render(); setBar(1);
+      const secs = ((performance.now() - startTime) / 1000).toFixed(0);
+      setStatus(segments.length ? `✓ Transcripción completa en ${secs} s.` : "No se detectó voz en el archivo.", "ok");
+      busy = false; $("go").disabled = !currentFile;
+      break;
+    }
+    case "error": fail(data.message); break;
+  }
+}
+
+function fail(msg) {
+  setStatus("Error: " + msg, "err");
+  busy = false; $("go").disabled = !currentFile;
+}
+
+const fmt = (s, srt = false) => {
+  const ms = Math.round(s * 1000);
+  const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, sec = Math.floor(ms / 1000) % 60, r = ms % 1000;
+  const p = (n, l = 2) => String(n).padStart(l, "0");
+  return srt ? `${p(h)}:${p(m)}:${p(sec)},${p(r, 3)}` : (h ? `${h}:` : "") + `${p(m)}:${p(sec)}`;
+};
+const plainText = () => segments.map((s) => s.text).join(" ").replace(/\s+/g, " ").trim();
+
+function render() {
+  $("text").value = plainText();
+  const box = $("segs"); box.innerHTML = "";
+  for (const s of segments) {
+    const div = document.createElement("div"); div.className = "seg";
+    const t = document.createElement("time"); t.textContent = fmt(s.start);
+    const p = document.createElement("span"); p.textContent = s.text;
+    div.append(t, p);
+    div.onclick = () => { preview.currentTime = s.start; preview.play(); };
+    box.append(div);
+  }
+}
+
+$("tabText").onclick = () => { $("text").style.display = "block"; $("segs").style.display = "none";
+  $("tabText").classList.add("active"); $("tabSegs").classList.remove("active"); };
+$("tabSegs").onclick = () => { $("text").style.display = "none"; $("segs").style.display = "block";
+  $("tabSegs").classList.add("active"); $("tabText").classList.remove("active"); };
+
+function download(name, content) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const baseName = () => (currentFile?.name || "transcripcion").replace(/\.[^.]+$/, "");
+$("copy").onclick = async () => { await navigator.clipboard.writeText($("text").value); $("copy").textContent = "¡Copiado!"; setTimeout(() => $("copy").textContent = "Copiar texto", 1500); };
+$("dlTxt").onclick = () => download(baseName() + ".txt", $("text").value);
+$("dlSrt").onclick = () => download(baseName() + ".srt",
+  segments.map((s, i) => `${i + 1}\n${fmt(s.start, true)} --> ${fmt(Math.max(s.end, s.start + 0.5), true)}\n${s.text}\n`).join("\n"));
+</script>
+</body>
+</html>
