@@ -2,6 +2,8 @@
 
 Transcribe videos y audios a texto directamente en el navegador con Whisper (transformers.js). Los archivos no se suben a ningún servidor.
 
+**Documento de presentación (PDF):** [docs/Video-a-Texto.pdf](docs/Video-a-Texto.pdf)
+
 **Usar en línea:** https://rcesarvillalobosp-sys.github.io/audio_to_text/
 
 ## Funciones
@@ -13,3 +15,7 @@ Transcribe videos y audios a texto directamente en el navegador con Whisper (tra
 
 ## Usar en local
 Doble clic en `iniciar.bat` (requiere Python) y abre http://localhost:8000.
+
+---
+
+Autor: **Ricardo Villalobos Perez**
